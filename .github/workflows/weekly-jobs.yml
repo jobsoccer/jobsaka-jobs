@@ -54,3 +54,7 @@ jobs:
           git add collect_zero_streak.txt
           git diff --cached --quiet || git commit -m "今週のJリーグ求人ページを更新 [skip ci]"
           git push
+
+      # 保存（push）の後に置くこと。ここで失敗しても収集データは残り、GitHub から失敗メールが届く
+      - name: 収集に問題があれば失敗させて通知
+        run: python3 check_collection.py --gate

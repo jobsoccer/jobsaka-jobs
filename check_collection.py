@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 SOURCE = "jleague_jobs.md"
@@ -34,6 +35,38 @@ def liveness_skipped(report: str) -> bool:
 def next_streak(before: str, after: str, streak: int) -> tuple[int, int]:
     new = len(titles(after) - titles(before))
     return new, 0 if new else streak + 1
+
+
+def problems(streak: int, report: str) -> list[str]:
+    """人が確認すべき状態の一覧。空なら問題なし。"""
+    found = []
+    if streak >= WARN_AT:
+        found.append(f"求人収集が{streak}回連続で新規0件です")
+    if not report:
+        found.append("収集レポートがありません")
+        return found
+    skipped = skipped_sources(report)
+    if skipped:
+        found.append(f"未実施の情報源が{len(skipped)}件あります：{'、'.join(skipped)}")
+    if liveness_skipped(report):
+        found.append("掲載中かの確認（生存確認）が実施されていません")
+    return found
+
+
+def gate() -> int:
+    """保存が終わった後に呼ぶ。問題があれば 1 を返し、ワークフローを失敗させて通知を出す。"""
+    try:
+        streak = int(STATE.read_text().strip())
+    except (OSError, ValueError):
+        streak = 0
+    try:
+        report = Path("collect_report.md").read_text(encoding="utf-8")
+    except OSError:
+        report = ""
+    found = problems(streak, report)
+    for p in found:
+        print(f"::error::{p}")
+    return 1 if found else 0
 
 
 def main() -> None:
@@ -68,4 +101,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    if "--gate" in sys.argv:
+        sys.exit(gate())
     main()
