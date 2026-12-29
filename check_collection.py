@@ -25,6 +25,12 @@ def skipped_sources(report: str) -> list[str]:
     return [m.strip() for m in re.findall(r"^\|([^|\n]+)\|\s*未実施", report, re.MULTILINE)]
 
 
+def liveness_skipped(report: str) -> bool:
+    """生存確認の欄が「未実施」になっているか。"""
+    section = re.search(r"^## 生存確認.*?(?=^## |\Z)", report, re.MULTILINE | re.DOTALL)
+    return section is None or "未実施" in section.group(0)
+
+
 def next_streak(before: str, after: str, streak: int) -> tuple[int, int]:
     new = len(titles(after) - titles(before))
     return new, 0 if new else streak + 1
@@ -47,9 +53,12 @@ def main() -> None:
         message = f"求人収集が{streak}回連続で新規0件です。収集元を確認してください"
         print(f"::warning::{message}")
     try:
-        skipped = skipped_sources(Path("collect_report.md").read_text(encoding="utf-8"))
+        report = Path("collect_report.md").read_text(encoding="utf-8")
     except OSError:
-        skipped = []
+        report = ""
+    skipped = skipped_sources(report)
+    if liveness_skipped(report):
+        print("::warning::掲載中かの確認（生存確認）が実施されていません")
     if skipped:
         print(f"::warning::未実施の情報源が{len(skipped)}件あります：{'、'.join(skipped)}")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
