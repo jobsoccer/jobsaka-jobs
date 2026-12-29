@@ -33,8 +33,8 @@ Jリーグクラブのフロントスタッフ求人をクラブ公式（さっ�
 
 ### 1. さっかりん「求人」トピック（クラブ公式の求人のお知らせ）
 - ワークフローが事前に `fetch_sakkarin.py` を実行し、直近45日分を `sakkarin_feed.md` に書き出している。**まずこのファイルを読む**
-  - ファイルがない（ローカル実行など）ときは `python3 fetch_sakkarin.py` を実行するか、`http://soccer.phew.homeip.net/xml/topics.php?id=176&start=1&size=80`（UTF-8のXML）を直接取得する
-  - 元ページ `http://soccer.phew.homeip.net/topics/info.php?id=176` はEUC-JPで、一覧はJavaScriptで後から読み込まれるため、直接読んでも中身は取れない
+  - ファイルがない（ローカル実行など）ときは `python3 fetch_sakkarin.py` を実行するか、`https://sakkarin.net/xml/topics.php?id=176&start=1&size=80`（UTF-8のXML）を直接取得する
+  - 元ページ `https://sakkarin.net/topics/info.php?id=176` の一覧はJavaScriptで後から読み込まれるため、直接読んでも中身は取れない
 - 各行のURL（クラブ公式ニュース、または転職サイトの求人ページ）を開き、職種・雇用形態・勤務地・給与を取得する
 - 1つのお知らせに複数職種が載っている場合は、フロントスタッフ職種ごとに1エントリにする（URLは同じでよい）
 

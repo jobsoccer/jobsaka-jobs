@@ -1,7 +1,7 @@
 """さっかりんの「求人」トピック（クラブ公式の求人・募集のお知らせ一覧）を取得し、sakkarin_feed.md に書き出す。
 
-ページ本体（topics/info.php?id=176）はEUC-JPで、一覧はJavaScriptで後から読み込まれるため、
-読み込み元のXML（UTF-8）を直接取る。jleague-jobs スキルはこのファイルを候補リストとして読む。
+ページ本体（topics/info.php?id=176）の一覧はJavaScriptで後から読み込まれるため、
+読み込み元のXML（UTF-8）を直接取る。さっかりんは2026年に sakkarin.net へ移転した。jleague-jobs スキルはこのファイルを候補リストとして読む。
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 
-FEED_URL = "http://soccer.phew.homeip.net/xml/topics.php?id=176&start=1&size=80"
+FEED_URL = "https://sakkarin.net/xml/topics.php?id=176&start=1&size=80"
 OUTPUT = Path("sakkarin_feed.md")
 # 求人の掲載は数週間続くことが多いので、少し長めに遡る
 LOOKBACK_DAYS = 45
@@ -48,7 +48,12 @@ def main() -> None:
         return
 
     since = date.today() - timedelta(days=LOOKBACK_DAYS)
-    items = [i for i in parse(xml) if i["date"] >= since]
+    parsed = parse(xml)
+    items = [i for i in parsed if i["date"] >= since]
+    # 期間で絞る前から0件なら、移転や形式変更で読めていない。::warning:: はActionsの画面に出る
+    if not parsed:
+        print(f"::warning::さっかりんから1件も読み取れません。取得先か形式が変わった可能性があります：{FEED_URL}")
+    print(f"さっかりん：読み取り{len(parsed)}件／直近{LOOKBACK_DAYS}日{len(items)}件")
 
     lines = [
         "# さっかりん 求人フィード",
