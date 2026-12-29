@@ -20,6 +20,11 @@ def titles(text: str) -> set[str]:
     return set(re.findall(r"^##\s*(.+?)\s*$", text, re.MULTILINE))
 
 
+def skipped_sources(report: str) -> list[str]:
+    """収集レポートの表で「未実施」になっている情報源の名前。"""
+    return [m.strip() for m in re.findall(r"^\|([^|\n]+)\|\s*未実施", report, re.MULTILINE)]
+
+
 def next_streak(before: str, after: str, streak: int) -> tuple[int, int]:
     new = len(titles(after) - titles(before))
     return new, 0 if new else streak + 1
@@ -41,6 +46,12 @@ def main() -> None:
     if streak >= WARN_AT:
         message = f"求人収集が{streak}回連続で新規0件です。収集元を確認してください"
         print(f"::warning::{message}")
+    try:
+        skipped = skipped_sources(Path("collect_report.md").read_text(encoding="utf-8"))
+    except OSError:
+        skipped = []
+    if skipped:
+        print(f"::warning::未実施の情報源が{len(skipped)}件あります：{'、'.join(skipped)}")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:

@@ -27,7 +27,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          prompt: "/jleague-jobs jleague_jobs.md を最新の状態に更新してください。既存の求人は重複チェックし、掲載終了しているものは除外してください。最後に実行内容を collect_report.md に書き出してください。"
+          prompt: "/jleague-jobs jleague_jobs.md を最新の状態に更新してください。既存の求人は重複チェックし、掲載終了しているものは除外してください。さっかりんが0件でも、転職サイト・Indeed・スポジョバ／スポタビの8情報源はすべて検索してください。最後に実行内容を collect_report.md に書き出してください。"
           claude_args: |
             --allowedTools "WebFetch,WebSearch,Read,Write,Edit"
             --max-turns 90
