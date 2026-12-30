@@ -28,8 +28,12 @@ LINE_ADD_URL = "https://jobsoccer.github.io/jobsaka-jobs/line/"
 SHINDAN_URL = "https://jobsoccer.github.io/jobsaka-jobs/shindan/"
 # 求人カードの「応募前に読む」リンク先（看板記事・書類選考突破マニュアル ¥1,000）。
 # LINE配信ではnoteへのリンクが0クリックで、押されるのは求人一覧だけだった（2026-08-11・09-16）。
-# 応募を決めた瞬間の人に、カードの中で1本だけ見せる。
+# 応募を決めた瞬間の人に、有料記事はカードの中で1本だけ見せる。
 PREPARE_NOTE_URL = "https://note.com/jobsoccer/n/nb725ec203e18"
+# 応募ボタンの下に常に出す案内の行き先（無料の面接記事）。
+# 応募先へ進んだあと一覧に戻る人が少ないため、戻る理由として置く。
+# 効果は cta_position の card-interview / card-line で見る。60日で変化がなければ外す。
+INTERVIEW_NOTE_URL = "https://note.com/jobsoccer/n/nd2089f362693"
 # 求人カードを何件表示したあとに、リスト内CTAを差し込むか（複数指定可）。
 # 深くスクロールする人にも届くよう、序盤と中盤の2箇所に置く。
 INLINE_CTA_POSITIONS = {3: "inline-1", 15: "inline-2"}
@@ -272,7 +276,7 @@ def render_card(entry: dict) -> str:
         f' data-track="note_cta_click" data-track-cta-position="card-prepare" data-track-job-name="{job_name_attr}">'
         '応募前に読む：書類選考突破マニュアル</a>'
     )
-
+    next_html = render_next_links(job_name_attr)
 
     return f"""
     <li class="card" id="{html.escape(entry["slug"], quote=True)}">
@@ -293,7 +297,26 @@ def render_card(entry: dict) -> str:
         {link_html}
         {prepare_html}
       </div>
+      {next_html}
     </li>"""
+
+
+def render_next_links(job_name_attr: str) -> str:
+    """応募ボタンの下に置く2行の案内（無料の面接記事・LINE）。"""
+    links = [
+        (INTERVIEW_NOTE_URL, "note_cta_click", "card-interview", "next-icon", "✎",
+         "面接で見られていること", "落ちた直後のメモ4枚・無料"),
+        (LINE_ADD_URL, "line_cta_click", "card-line", "next-icon next-icon-line", "✓",
+         "新着をLINEで受け取る", "月1回・無料"),
+    ]
+    rows = "".join(f"""
+        <a class="next-link" href="{url}" target="_blank" rel="noopener noreferrer" data-track="{event}" data-track-cta-position="{position}" data-track-job-name="{job_name_attr}">
+          <span class="{icon_class}" aria-hidden="true">{icon}</span>
+          <span class="next-text"><b>{title}</b><small>{note}</small></span>
+          <span class="next-arrow" aria-hidden="true">›</span>
+        </a>""" for url, event, position, icon_class, icon, title, note in links)
+    return f"""<div class="next-links">{rows}
+      </div>"""
 
 
 def render_summary(entries: list[dict], updated_on: str) -> str:
@@ -722,6 +745,38 @@ def render_html(entries: list[dict], updated_at: str) -> str:
     flex-wrap: wrap;
     gap: 4px 16px;
   }}
+  .next-links {{
+    margin: 16px 0 -8px;
+    border-top: 1px solid var(--border);
+  }}
+  .next-link {{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 8px 2px;
+    color: var(--text);
+    text-decoration: none;
+  }}
+  .next-link + .next-link {{ border-top: 1px solid var(--border); }}
+  .next-link:focus-visible {{ outline: 2px solid var(--accent); outline-offset: 2px; }}
+  .next-icon {{
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    font-size: 0.85rem;
+    font-weight: 700;
+    background: var(--tag-bg);
+    color: var(--tag-text);
+  }}
+  .next-icon-line {{ background: #06c755; color: #ffffff; }}
+  .next-text {{ flex: 1; min-width: 0; line-height: 1.4; }}
+  .next-text b {{ display: block; font-size: 0.88rem; font-weight: 700; }}
+  .next-text small {{ font-size: 0.75rem; color: var(--muted); }}
+  .next-arrow {{ color: var(--muted); font-size: 1.2rem; }}
 
   /* ===== CTA ===== */
   .btn-line {{
@@ -822,7 +877,7 @@ def render_html(entries: list[dict], updated_at: str) -> str:
   <div class="hero-inner">
     <span class="brand">⚽ ジョブサカ</span>
     <h1>いま募集中のJクラブ求人一覧</h1>
-    <p class="sub">Jリーグクラブのフロントスタッフ求人を、週2回更新でまとめています。</p>
+    <p class="sub">Jリーグクラブのフロントスタッフ求人をまとめ、毎週 月・木に更新しています。</p>
     <div class="hero-meta">
       {count_badge}
       <span class="updated">最終更新：{html.escape(updated_at)}</span>

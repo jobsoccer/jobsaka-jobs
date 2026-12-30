@@ -62,6 +62,15 @@ class Page(unittest.TestCase):
         page = g.render_html([e], "2026年12月30日 11:00")
         self.assertEqual(re.findall(r'id="(job-[0-9a-f]{8})"', page), [e["slug"]])
 
+    def test_next_links_are_tracked_in_every_card(self):
+        """応募ボタン下の案内は、既存のCTAと区別して数えられること。"""
+        page = g.render_html([entry(), entry()], "2026年12月30日 11:00")
+        for url, event, position in ((g.INTERVIEW_NOTE_URL, "note_cta_click", "card-interview"),
+                                     (g.LINE_ADD_URL, "line_cta_click", "card-line")):
+            self.assertEqual(page.count(
+                f'href="{url}" target="_blank" rel="noopener noreferrer" data-track="{event}"'
+                f' data-track-cta-position="{position}" data-track-job-name="テストFC｜営業"'), 2)
+
     def test_empty_page(self):
         page = g.render_html([], "2026年12月30日 11:00")
         self.assertIn("現在掲載中の求人はありません", page)
