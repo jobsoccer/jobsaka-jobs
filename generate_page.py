@@ -1,18 +1,23 @@
-"""jleague_jobs.md を読み込み、「今週のJリーグ求人」ページ（docs/index.html）を生成する。"""
+"""jleague_jobs.md を読み込み、求人一覧ページ（docs/index.html）と
+サイトマップ（docs/sitemap.xml）を生成する。"""
 from __future__ import annotations
 
 import hashlib
 import html
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 SOURCE = Path("jleague_jobs.md")
 OUTPUT = Path("docs/index.html")
+SITEMAP = Path("docs/sitemap.xml")
+PAGE_URL = "https://jobsoccer.github.io/jobsaka-jobs/"
 MAX_ENTRIES = 40
 # 掲載終了の明示検知（jleague-jobsスキルの生存確認）をすり抜けた「放置」求人の保険。
 # 取得日時からこの日数を超えたら、URLの生死に関わらず一覧から落とす。
 MAX_AGE_DAYS = 45
+# 給与・締切を読み取れなかったときの表示。推測で埋めない
+UNKNOWN = "募集要項で確認"
 JST = timezone(timedelta(hours=9))
 
 # GA4測定ID（G-XXXXXXXXXX）。空のままなら計測タグを一切出力しない。
@@ -101,6 +106,67 @@ def job_slug(club: str, role: str) -> str:
     return "job-" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:8]
 
 
+def split_points(draft: str) -> list[str]:
+    """X投稿文の「✅」の行を「・」「｜」で区切った語句にする。"""
+    points = []
+    for line in draft.splitlines():
+        line = line.strip()
+        if line.startswith("✅"):
+            points += [p.strip() for p in re.split(r"[・｜|]", line.lstrip("✅ ")) if p.strip()]
+    return points
+
+
+def find_salary(block: str, draft: str) -> str:
+    """「💰 給与」の行があればそれを、なければX投稿文から金額を含む語句を拾う。"""
+    field = re.search(r"💰\s*給与[：:][ \t]*(\S.*)", block)
+    if field:
+        return field.group(1).strip()
+    for point in split_points(draft):
+        if re.search(r"\d", point) and re.search(r"月給|月収|年収|年俸|時給", point):
+            return point
+    return ""
+
+
+def find_deadline(block: str, draft: str) -> str:
+    """「⏰ 応募締切」の行があればそれを、なければX投稿文から締切の語句を拾う。"""
+    field = re.search(r"⏰\s*応募締切[：:][ \t]*(\S.*)", block)
+    if field:
+        return field.group(1).strip()
+    for point in split_points(draft):
+        if re.search(r"次第終了|締切|〆切", point) or re.search(r"\d.*まで", point):
+            return re.sub(r"^応募(は|締切[はが：:]?)\s*", "", point)
+    return ""
+
+
+def deadline_date(deadline: str, posted: datetime | None) -> date | None:
+    """締切の文言を日付にする。年がなければ取得日時より後になる年とみなす。"""
+    m = re.search(r"(?:(\d{4})[年/])?(\d{1,2})(?:月|/)(?:(\d{1,2})|末)", deadline)
+    if not m:
+        return None
+    month = int(m.group(2))
+    if m.group(1):
+        year = int(m.group(1))
+    elif posted:
+        year = posted.year + (1 if month < posted.month else 0)
+    else:
+        return None
+    try:
+        if m.group(3):
+            return date(year, month, int(m.group(3)))
+        return date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1)
+    except ValueError:
+        return None
+
+
+def deadline_label(entry: dict) -> str:
+    """締切の表示。「1/20まで」のように年がない日付には年を補う。"""
+    deadline = entry["deadline"]
+    day = deadline_date(deadline, parse_date(entry))
+    if day and not re.search(r"\d{4}", deadline):
+        return f"{day.year}年{day.month}月{day.day}日まで"
+    return deadline or UNKNOWN
+
+
 def parse_entries(text: str) -> list[dict]:
     blocks = re.split(r"\n-{3,}\n", text)
     entries = []
@@ -119,8 +185,12 @@ def parse_entries(text: str) -> list[dict]:
         employment_match = re.search(r"💼\s*雇用形態[：:]\s*(.+)", block)
         location_match = re.search(r"📍\s*勤務地[：:]\s*(.+)", block)
 
+        checked_match = re.search(r"生存確認日[：:]\s*([\d/]+)", block)
+
         url = ""
-        for code_block in re.findall(r"```[^\n]*\n(.*?)```", block, re.DOTALL):
+        code_blocks = re.findall(r"```[^\n]*\n(.*?)```", block, re.DOTALL)
+        draft = code_blocks[0] if code_blocks else ""
+        for code_block in code_blocks:
             candidate = code_block.strip().splitlines()[0].strip() if code_block.strip() else ""
             if candidate.startswith("http"):
                 url = candidate
@@ -133,6 +203,9 @@ def parse_entries(text: str) -> list[dict]:
             "company": company_match.group(1).strip() if company_match else "",
             "employment": employment_match.group(1).strip() if employment_match else "",
             "location": location_match.group(1).strip() if location_match else "",
+            "salary": find_salary(block, draft),
+            "deadline": find_deadline(block, draft),
+            "checked": checked_match.group(1) if checked_match else "",
             "url": url,
         })
     return entries
@@ -154,15 +227,18 @@ def sort_key(entry: dict) -> datetime:
 
 
 def is_expired(entry: dict, now: datetime) -> bool:
-    """取得日時からMAX_AGE_DAYSを超えたら、URLの生死に関わらず掲載終了とみなす。
+    """応募締切を過ぎたか、取得日時からMAX_AGE_DAYSを超えたら掲載終了とみなす。
 
     jleague-jobsスキルの生存確認（クローズ明示検知）をすり抜けた
     「ページは残るが実質期限切れ」求人を落とすための保険。
     """
-    date = parse_date(entry)
-    if date is None:
+    posted = parse_date(entry)
+    deadline = deadline_date(entry["deadline"], posted)
+    if deadline and now.date() > deadline:
+        return True
+    if posted is None:
         return False
-    return (now - date).days > MAX_AGE_DAYS
+    return (now - posted).days > MAX_AGE_DAYS
 
 
 def render_card(entry: dict) -> str:
@@ -177,7 +253,12 @@ def render_card(entry: dict) -> str:
     if entry["company"] and entry["company"] != entry["club"]:
         tags.append(html.escape(entry["company"]))
     tags_html = "".join(f'<span class="tag">{t}</span>' for t in tags)
-    date_html = f'<span class="date">{html.escape(entry["date"])} 掲載</span>' if entry["date"] else ""
+    dates = []
+    if entry["date"]:
+        dates.append(f'{html.escape(entry["date"])} 掲載')
+    if entry["checked"]:
+        dates.append(f'{html.escape(entry["checked"])} 募集を確認')
+    date_html = f'<span class="date">{"・".join(dates)}</span>' if dates else ""
 
     link_html = ""
     if entry["url"]:
@@ -204,11 +285,57 @@ def render_card(entry: dict) -> str:
       </div>
       <h2 class="role">{role}</h2>
       <div class="tags">{tags_html}</div>
+      <dl class="facts">
+        <div><dt>給与</dt><dd>{html.escape(entry["salary"] or UNKNOWN)}</dd></div>
+        <div><dt>応募締切</dt><dd>{html.escape(deadline_label(entry))}</dd></div>
+      </dl>
       <div class="card-actions">
         {link_html}
         {prepare_html}
       </div>
     </li>"""
+
+
+def render_summary(entries: list[dict], updated_on: str) -> str:
+    """ページ冒頭の一覧表。検索やAIが要点をそのまま拾えるよう、文と表で先に答えを出す。"""
+    if not entries:
+        return ""
+    clubs = len({e["club"] for e in entries})
+    rows = []
+    for e in entries:
+        job_name = html.escape(e["club"] + "｜" + e["role"], quote=True)
+        rows.append(f"""
+      <tr>
+        <th scope="row"><a href="#{html.escape(e["slug"], quote=True)}" data-track="summary_job_click" data-track-job-name="{job_name}">{html.escape(e["club"])}</a></th>
+        <td class="s-role">{html.escape(e["role"])}</td>
+        <td data-label="雇用形態">{html.escape(e["employment"] or UNKNOWN)}</td>
+        <td data-label="勤務地">{html.escape(e["location"] or UNKNOWN)}</td>
+        <td data-label="給与">{html.escape(e["salary"] or UNKNOWN)}</td>
+        <td data-label="応募締切">{html.escape(deadline_label(e))}</td>
+      </tr>""")
+    return f"""
+  <section class="summary">
+    <p>{html.escape(updated_on)}時点で、ジョブサカが掲載しているJリーグクラブのフロントスタッフ求人は{clubs}クラブ・{len(entries)}件です。</p>
+    <details>
+    <summary>給与・勤務地・締切の早見表を開く</summary>
+    <table>
+      <thead><tr><th scope="col">クラブ</th><th scope="col">職種</th><th scope="col">雇用形態</th><th scope="col">勤務地</th><th scope="col">給与</th><th scope="col">応募締切</th></tr></thead>
+      <tbody>{"".join(rows)}
+      </tbody>
+    </table>
+    <p class="summary-note">クラブの公式発表や転職サイトの募集情報をもとに、週2回更新しています。締切前に募集が終わることもあるため、応募前に募集要項をご確認ください。</p>
+    </details>
+  </section>"""
+
+
+def render_sitemap(updated_on: str) -> str:
+    """検索エンジン向けのサイトマップ。noindex の診断ページ（/shindan/）は載せない。"""
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{PAGE_URL}</loc><lastmod>{updated_on}</lastmod></url>
+  <url><loc>{LINE_ADD_URL}</loc></url>
+</urlset>
+"""
 
 
 def render_inline_cta(position: str) -> str:
@@ -259,6 +386,15 @@ def render_footer_cta() -> str:
 
 def render_html(entries: list[dict], updated_at: str) -> str:
     count = len(entries)
+    updated_on = updated_at.split(" ")[0]
+    detail = f"{updated_on}更新・{count}件" if entries else f"{updated_on}更新"
+    title = f"いま募集中のJクラブ求人一覧（{detail}）｜ジョブサカ"
+    clubs = "、".join(dict.fromkeys(e["club"] for e in entries[:5]))
+    description = "Jリーグクラブのフロントスタッフ求人を、給与・勤務地・応募締切つきで一覧にしています。週2回更新。"
+    if clubs:
+        description += f"掲載中：{clubs}{'など' if count > 5 else ''}。"
+    title = html.escape(title, quote=True)
+    description = html.escape(description, quote=True)
     if entries:
         parts = []
         for i, e in enumerate(entries):
@@ -290,10 +426,12 @@ def render_html(entries: list[dict], updated_at: str) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>今週のJリーグ求人｜ジョブサカ</title>
-<meta name="description" content="Jリーグクラブのフロントスタッフ求人を毎週自動更新でまとめています。">
-<meta property="og:title" content="今週のJリーグ求人｜ジョブサカ">
-<meta property="og:description" content="Jリーグクラブのフロントスタッフ求人を毎週自動更新でまとめています。">
+<title>{title}</title>
+<meta name="description" content="{description}">
+<link rel="canonical" href="{PAGE_URL}">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{description}">
+<meta property="og:url" content="{PAGE_URL}">
 <meta property="og:type" content="website">
 {analytics_head}
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -396,6 +534,7 @@ def render_html(entries: list[dict], updated_at: str) -> str:
   .hero .sub {{
     margin: 0 auto;
     max-width: 30em;
+    text-wrap: balance;
     font-size: 0.9rem;
     color: rgba(255,255,255,0.86);
   }}
@@ -443,6 +582,29 @@ def render_html(entries: list[dict], updated_at: str) -> str:
     flex-direction: column;
     gap: 14px;
   }}
+
+  /* ===== Summary table ===== */
+  .summary {{
+    margin-bottom: 18px;
+    padding: 20px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+  }}
+  .summary p {{ margin: 0 0 8px; font-size: 0.86rem; }}
+  .summary summary {{ cursor: pointer; font-weight: 700; font-size: 0.88rem; color: var(--accent); }}
+  .summary details[open] summary {{ margin-bottom: 12px; }}
+  .summary .summary-note {{ margin: 12px 0 0; font-size: 0.74rem; color: var(--muted); }}
+  .summary table {{ width: 100%; border-collapse: collapse; font-size: 0.8rem; }}
+  .summary thead {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }}
+  .summary tr {{ display: block; padding: 10px 0; border-top: 1px solid var(--border); }}
+  .summary tbody th {{ display: block; text-align: left; font-size: 0.88rem; }}
+  .summary th a {{ color: var(--accent); }}
+  .summary td {{ display: inline; color: var(--muted); }}
+  .summary td.s-role {{ display: block; color: var(--text); font-weight: 500; }}
+  .summary td[data-label]::before {{ content: attr(data-label) "："; }}
+  .summary td[data-label]:not(:last-child)::after {{ content: "　"; }}
 
   /* ===== Card ===== */
   .card {{
@@ -521,6 +683,10 @@ def render_html(entries: list[dict], updated_at: str) -> str:
     padding: 4px 11px;
     border-radius: 999px;
   }}
+  .facts {{ margin: 14px 0 0; font-size: 0.84rem; }}
+  .facts div {{ display: flex; gap: 10px; }}
+  .facts dt {{ flex: none; width: 5em; color: var(--muted); }}
+  .facts dd {{ margin: 0; }}
   .btn {{
     display: inline-flex;
     align-items: center;
@@ -655,8 +821,8 @@ def render_html(entries: list[dict], updated_at: str) -> str:
 <header class="hero">
   <div class="hero-inner">
     <span class="brand">⚽ ジョブサカ</span>
-    <h1>今週のJリーグ求人</h1>
-    <p class="sub">Jリーグクラブのフロントスタッフ求人を、毎週自動でまとめてお届けします。</p>
+    <h1>いま募集中のJクラブ求人一覧</h1>
+    <p class="sub">Jリーグクラブのフロントスタッフ求人を、週2回更新でまとめています。</p>
     <div class="hero-meta">
       {count_badge}
       <span class="updated">最終更新：{html.escape(updated_at)}</span>
@@ -664,6 +830,7 @@ def render_html(entries: list[dict], updated_at: str) -> str:
   </div>
 </header>
 <main>
+  {render_summary(entries, updated_on)}
   {list_html}
   {render_footer_cta()}
 </main>
@@ -692,12 +859,13 @@ def main() -> None:
     entries.sort(key=sort_key, reverse=True)
     entries = entries[:MAX_ENTRIES]
 
-    updated_at = datetime.now(JST).strftime("%Y年%m月%d日 %H:%M")
+    updated_at = now.strftime("%Y年%m月%d日 %H:%M")
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(render_html(entries, updated_at), encoding="utf-8")
-    print(f"{len(entries)}件の求人でページを更新しました（{OUTPUT}）")
+    SITEMAP.write_text(render_sitemap(now.strftime("%Y-%m-%d")), encoding="utf-8")
+    print(f"{len(entries)}件の求人でページを更新しました（{OUTPUT}、{SITEMAP}）")
     if expired_count:
-        print(f"取得から{MAX_AGE_DAYS}日超のため{expired_count}件を掲載終了扱いで除外しました")
+        print(f"締切超過または取得から{MAX_AGE_DAYS}日超のため{expired_count}件を掲載終了扱いで除外しました")
 
 
 if __name__ == "__main__":

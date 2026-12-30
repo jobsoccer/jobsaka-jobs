@@ -49,7 +49,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add jleague_jobs.md docs/index.html jleague_jobs_by_club.md
+          git add jleague_jobs.md docs/index.html docs/sitemap.xml jleague_jobs_by_club.md
           if [ -f collect_report.md ]; then git add collect_report.md; fi
           git add collect_zero_streak.txt
           git diff --cached --quiet || git commit -m "今週のJリーグ求人ページを更新 [skip ci]"

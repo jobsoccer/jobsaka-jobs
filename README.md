@@ -7,7 +7,7 @@
 1. GitHub Actions（毎週月・木 7:00 JST）が起動
 2. `fetch_sakkarin.py` がさっかりんの「求人」トピック（クラブ公式の求人のお知らせ）から直近45日分を `sakkarin_feed.md` に書き出す（コミットはしない）
 3. `jleague-jobs` スキル（`.claude/skills/jleague-jobs/`）が、さっかりんのフィード・転職サイト（マイナビ転職・doda・リクナビNEXT・ビズリーチ等をWeb検索経由）・Indeed Japan・スポジョバ／スポタビからJリーグクラブのフロントスタッフ求人を収集し、`jleague_jobs.md` を更新（掲載終了分は削除）
-4. `generate_page.py` が `jleague_jobs.md` を読み込み、`docs/index.html`（今週のJリーグ求人ページ）を生成
+4. `generate_page.py` が `jleague_jobs.md` を読み込み、`docs/index.html`（求人一覧ページ）と `docs/sitemap.xml` を生成。給与と応募締切は `💰`・`⏰` の行から読み、なければX投稿文から拾う。締切を過ぎた求人は載せない
 5. `generate_by_club.py` が `jleague_jobs.md` の新規求人だけを `jleague_jobs_by_club.md`（クラブ別の蓄積アーカイブ）に追記。`jleague_jobs.md` から削除された求人もこちらには残る
 6. 変更をリポジトリにコミット・push → GitHub Pagesが自動反映
 
