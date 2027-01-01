@@ -38,6 +38,12 @@ Jリーグクラブのフロントスタッフ求人をクラブ公式（さっ�
 - 各行のURL（クラブ公式ニュース、または転職サイトの求人ページ）を開き、職種・雇用形態・勤務地・給与を取得する
 - 1つのお知らせに複数職種が載っている場合は、フロントスタッフ職種ごとに1エントリにする（URLは同じでよい）
 
+### RB大宮アルディージャの公式求人
+- 公式は `https://jobs.redbull.com/ja/`（個別ページ）と `https://www.rbomiya.com/jp-ja/news`（クラブ告知）。`ardija.co.jp` ではない
+- jobs.redbull.com の一覧 `https://jobs.redbull.com/ja/results?keywords=Omiya` はJavaScriptで描画され、WebFetchでは読めないことがある。ブラウザがあれば一覧を開き、なければ WebSearch（`site:jobs.redbull.com RB Omiya Ardija`）で個別ページを探す
+- 一覧が読めなかったことを理由に、既存の求人を削除しない
+- 転載サイト（yoinka、airta など）のURLは採用しない
+
 ### 2. 転職サイト（WebSearch で site: 指定して探す）
 各サイトの検索ページはボット対策やJavaScript描画で直接は読めないため、WebSearchで個別の求人ページを見つけてからWebFetchで開く。
 - 検索クエリ例（各サイトで「サッカークラブ」「Jリーグ」「フットボールクラブ」を試す）:
