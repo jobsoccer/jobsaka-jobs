@@ -307,7 +307,7 @@ def render_next_links(job_name_attr: str) -> str:
         (INTERVIEW_NOTE_URL, "note_cta_click", "card-interview", "next-icon", "✎",
          "面接で見られていること", "落ちた直後のメモ4枚・無料"),
         (LINE_ADD_URL, "line_cta_click", "card-line", "next-icon next-icon-line", "✓",
-         "新着をLINEで受け取る", "月1回・無料"),
+         "面接記事やnoteの案内をLINEで", "月1回・無料"),
     ]
     rows = "".join(f"""
         <a class="next-link" href="{url}" target="_blank" rel="noopener noreferrer" data-track="{event}" data-track-cta-position="{position}" data-track-job-name="{job_name_attr}">
@@ -391,10 +391,9 @@ def render_footer_cta() -> str:
     <a class="btn" href="{NOTE_SET_URL}" target="_blank" rel="noopener noreferrer" data-track="note_cta_click" data-track-cta-position="footer-cta">Jリーグ転職 完全攻略セットを見る<span class="btn-arrow" aria-hidden="true">→</span></a>
   </div>
   <div class="cta-block">
-    <h2>求人情報を、LINEでも</h2>
-    <p>求人一覧ページはリッチメニューからいつでも開けます。
-    月1回、その時点の新着求人をまとめてお届けするほか、
-    登録特典として、友だち限定の<strong>クラブ職種診断</strong>（10問・約2分）をお送りしています。
+    <h2>記事とnoteの案内を、LINEで</h2>
+    <p>月1回ほど、面接や書類の記事と、有料noteの案内をお届けします。
+    登録特典として、友だち限定の<strong>クラブ職種診断</strong>（10問・約2分）もお送りしています。
     6つの職種のうち、どれが向いているかがわかります。</p>
     <a class="btn btn-line" href="{LINE_ADD_URL}" target="_blank" rel="noopener noreferrer" data-track="line_cta_click" data-track-cta-position="footer-cta">LINEで受け取る<span class="btn-arrow" aria-hidden="true">→</span></a>
   </div>
