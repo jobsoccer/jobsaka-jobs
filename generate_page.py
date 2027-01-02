@@ -12,7 +12,7 @@ SOURCE = Path("jleague_jobs.md")
 OUTPUT = Path("docs/index.html")
 SITEMAP = Path("docs/sitemap.xml")
 PAGE_URL = "https://jobsoccer.github.io/jobsaka-jobs/"
-MAX_ENTRIES = 40
+MAX_ENTRIES = 100
 # 掲載終了の明示検知（jleague-jobsスキルの生存確認）をすり抜けた「放置」求人の保険。
 # 取得日時からこの日数を超えたら、URLの生死に関わらず一覧から落とす。
 MAX_AGE_DAYS = 45
